@@ -1,0 +1,189 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client"
+  output   = "../prisma/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlserver"
+}
+
+// User Model
+model User {
+  id        String    @id @default(uuid())
+  email     String    @unique
+  password  String
+  name      String    @db.NVarChar(255)
+  role      String    @default("USER") // USER or ADMIN
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  // Relations
+  carts            Cart[]
+  orders           Order[]
+  addresses        DeliveryAddress[]
+  sentMessages     Message[] @relation("SenderMessages")
+  receivedMessages Message[] @relation("ReceiverMessages")
+
+  @@map("users")
+}
+
+// DeliveryAddress Model
+model DeliveryAddress {
+  id          String   @id @default(uuid())
+  userId      String
+  fullName    String   @db.NVarChar(255)
+  phone       String
+  address     String   @db.NVarChar(500)
+  district    String   @db.NVarChar(255)
+  city        String   @db.NVarChar(255)
+  isDefault   Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("delivery_addresses")
+}
+
+// Category Model
+model Category {
+  id          String    @id @default(uuid())
+  name        String    @unique @db.NVarChar(255)
+  slug        String    @unique
+  description String?   @db.NVarChar(Max)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  // Relations
+  products Product[]
+
+  @@map("categories")
+}
+
+// Product Model
+model Product {
+  id          String   @id @default(uuid())
+  name        String   @db.NVarChar(500)
+  description String?  @db.NVarChar(Max)
+  images      String   @db.NVarChar(Max) // JSON string array
+  categoryId  String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  category Category          @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  variants ProductVariant[]
+
+  @@map("products")
+}
+
+// ProductVariant Model
+model ProductVariant {
+  id        String   @id @default(uuid())
+  productId String
+  size      String   @db.NVarChar(50)
+  color     String   @db.NVarChar(100)
+  price     Decimal  @db.Decimal(18, 2)
+  stock     Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  product    Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
+  cartItems  CartItem[]
+  orderItems OrderItem[]
+
+  @@unique([productId, size, color])
+  @@map("product_variants")
+}
+
+// Cart Model
+model Cart {
+  id        String   @id @default(uuid())
+  userId    String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  user  User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items CartItem[]
+
+  @@unique([userId])
+  @@map("carts")
+}
+
+// CartItem Model
+model CartItem {
+  id        String   @id @default(uuid())
+  cartId    String
+  variantId String
+  quantity  Int      @default(1)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  cart    Cart           @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  variant ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
+
+  @@unique([cartId, variantId])
+  @@map("cart_items")
+}
+
+// Order Model
+model Order {
+  id            String   @id @default(uuid())
+  userId        String
+  totalAmount   Decimal  @db.Decimal(18, 2)
+  status        String   @default("PENDING") // PENDING, PROCESSING, SHIPPED, DELIVERED, CANCELLED, RETURN_REQUESTED, RETURNED
+  paymentStatus String   @default("PENDING") // PENDING, PAID, FAILED, REFUNDED
+  address       String   @db.NVarChar(Max)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  // Relations
+  user  User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items OrderItem[]
+
+  @@map("orders")
+}
+
+// OrderItem Model
+model OrderItem {
+  id        String   @id @default(uuid())
+  orderId   String
+  variantId String
+  quantity  Int
+  price     Decimal  @db.Decimal(18, 2)
+  createdAt DateTime @default(now())
+
+  // Relations
+  order   Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  variant ProductVariant @relation(fields: [variantId], references: [id])
+
+  @@map("order_items")
+}
+
+// Message Model
+model Message {
+  id         String    @id @default(uuid())
+  senderId   String
+  receiverId String
+  content    String    @db.NVarChar(Max)
+  isRead     Boolean   @default(false)
+  isSent     Boolean   @default(true) // Đã gửi thành công
+  readAt     DateTime? // Thời gian đọc tin nhắn
+  createdAt  DateTime  @default(now())
+
+  // Relations
+  sender   User @relation("SenderMessages", fields: [senderId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  receiver User @relation("ReceiverMessages", fields: [receiverId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@map("messages")
+}
